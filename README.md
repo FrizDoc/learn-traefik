@@ -31,7 +31,7 @@ Each app shows the request headers it received, so you can see what Traefik adds
 Most browsers resolve `*.localhost` automatically. If yours doesn't, add this to `/etc/hosts`:
 
 ```
-127.0.0.1 app-one.localhost app-two.localhost dashboard.localhost
+127.0.0.1 app-one.localhost app-two.localhost canary.localhost dashboard.localhost
 ```
 
 Stop everything with `docker compose down`.
@@ -50,13 +50,36 @@ labels:
 
 | Concept | Meaning | In this project |
 | --- | --- | --- |
-| Provider | Where Traefik finds routes | Docker labels |
+| Provider | Where Traefik finds routes | Docker labels, files in `traefik/dynamic/` |
 | Entrypoint | A port Traefik listens on | `web` (80), `websecure` (443) |
 | Router | Matches a request to a service | One per domain |
 | Service | Where the request is sent | The app's container port |
 | Middleware | Changes a request on the way | Dashboard login (HTTPS setup) |
 
 The apps publish no ports of their own. Traefik reaches them over the shared `proxy` network.
+
+## Traffic management
+
+This optional setup adds load balancing, health checks, sticky sessions and a canary release:
+
+```sh
+docker compose -f compose.yaml -f compose.traffic.yaml up -d --build
+```
+
+| Feature | Try it |
+| --- | --- |
+| Load balancing | Refresh http://app-one.localhost. **Container** changes between three copies. |
+| Health checks | Pick an App One container from `docker compose ps`, run `docker pause <name>`, wait about 10 seconds and refresh. Traefik skips that copy. Bring it back with `docker unpause <name>`. |
+| Sticky sessions | Refresh http://app-two.localhost. A cookie keeps you on the same copy. A private window may get the other one. |
+| Canary release | Refresh http://canary.localhost. About 1 in 10 requests shows **Version** v2. |
+
+To change the canary split, edit the weights in `traefik/dynamic/canary.yaml`. Traefik applies the change without a restart.
+
+Go back to the basic setup with:
+
+```sh
+docker compose up -d --remove-orphans
+```
 
 ## Deploy with HTTPS
 
@@ -87,11 +110,13 @@ Traefik has access to the Docker socket, which effectively gives it control of t
 ## Project structure
 
 ```
-apps/app-one/        Node.js server, no dependencies
-apps/app-two/        Node.js server, no dependencies
-compose.yaml         Traefik and both apps over HTTP
-compose.https.yaml   Adds HTTPS, redirects and dashboard login
-.env.example         Settings for the HTTPS setup
+apps/app-one/          Node.js server, no dependencies
+apps/app-two/          Node.js server, no dependencies
+traefik/dynamic/       Traefik config that Docker labels can't express
+compose.yaml           Traefik and both apps over HTTP
+compose.traffic.yaml   Adds replicas, health checks, sticky sessions and a canary
+compose.https.yaml     Adds HTTPS, redirects and dashboard login
+.env.example           Settings for the HTTPS setup
 ```
 
 ## Contributing

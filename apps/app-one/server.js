@@ -2,6 +2,7 @@ const http = require('node:http');
 const os = require('node:os');
 
 const APP_NAME = 'App One';
+const APP_VERSION = process.env.APP_VERSION || 'v1';
 const PORT = Number(process.env.PORT) || 8081;
 
 const escapeHtml = (value) =>
@@ -9,6 +10,7 @@ const escapeHtml = (value) =>
 
 const renderPage = (req) => {
   const details = {
+    'Version': APP_VERSION,
     'Container': os.hostname(),
     'Container port': PORT,
     'Host': req.headers.host,

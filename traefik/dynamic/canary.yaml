@@ -1,0 +1,9 @@
+http:
+  services:
+    app-one-canary:
+      weighted:
+        services:
+          - name: app-one@docker
+            weight: 90
+          - name: app-one-v2@docker
+            weight: 10

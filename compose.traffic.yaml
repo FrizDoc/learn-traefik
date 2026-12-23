@@ -1,0 +1,30 @@
+services:
+  app-one:
+    deploy:
+      replicas: 3
+    labels:
+      traefik.http.services.app-one.loadbalancer.healthcheck.path: /health
+      traefik.http.services.app-one.loadbalancer.healthcheck.interval: 5s
+      traefik.http.services.app-one.loadbalancer.healthcheck.timeout: 2s
+
+  app-one-v2:
+    build: ./apps/app-one
+    init: true
+    restart: unless-stopped
+    environment:
+      APP_VERSION: v2
+    networks:
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.canary.rule: Host(`canary.${DOMAIN:-localhost}`)
+      traefik.http.routers.canary.service: app-one-canary@file
+      traefik.http.services.app-one-v2.loadbalancer.server.port: "8081"
+
+  app-two:
+    deploy:
+      replicas: 2
+    labels:
+      traefik.http.services.app-two.loadbalancer.sticky.cookie.name: app_two_session
+      traefik.http.services.app-two.loadbalancer.sticky.cookie.httponly: "true"
+      traefik.http.services.app-two.loadbalancer.sticky.cookie.samesite: lax
