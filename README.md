@@ -1,5 +1,7 @@
 # Learn Traefik
 
+[![CI](https://github.com/FrizDoc/learn-traefik/actions/workflows/ci.yaml/badge.svg)](https://github.com/FrizDoc/learn-traefik/actions/workflows/ci.yaml)
+
 A small, working example of [Traefik](https://traefik.io/traefik/) as a reverse proxy: two Node.js apps on one server, each on its own domain, with optional automatic HTTPS from Let's Encrypt.
 
 ```mermaid
@@ -31,10 +33,20 @@ Each app shows the request headers it received, so you can see what Traefik adds
 Most browsers resolve `*.localhost` automatically. If yours doesn't, add this to `/etc/hosts`:
 
 ```
-127.0.0.1 app-one.localhost app-two.localhost canary.localhost dashboard.localhost
+127.0.0.1 app-one.localhost app-two.localhost canary.localhost dashboard.localhost grafana.localhost notes.localhost auth.localhost
 ```
 
-Stop everything with `docker compose down`.
+Stop everything with `docker compose down --remove-orphans`.
+
+Once this works, try the optional setups:
+
+| Setup | What it teaches |
+| --- | --- |
+| [Traffic management](#traffic-management) | Load balancing, health checks, sticky sessions, canary releases |
+| [Security](#security) | Rate limiting, headers, IP allowlists, protecting the Docker socket |
+| [Monitoring](#monitoring) | Prometheus metrics and a Grafana dashboard |
+| [Login, API and database](#login-api-and-database) | Path routing, forward authentication, private networks |
+| [HTTPS](#deploy-with-https) | Let's Encrypt certificates on a public server |
 
 ## How it works
 
@@ -109,6 +121,51 @@ for i in $(seq 200); do curl -s -o /dev/null http://canary.localhost; sleep 0.2;
 
 Grafana is only served over HTTP on your own machine. Set `GRAFANA_PASSWORD` in `.env` before the first start to choose another password.
 
+## Login, API and database
+
+This optional setup adds a small notes app that looks more like a real project:
+
+```sh
+docker compose -f compose.yaml -f compose.notes.yaml up -d --build
+```
+
+Open http://notes.localhost and log in as `demo@example.com` with the password `password`.
+
+```mermaid
+flowchart LR
+    Browser --> Traefik
+    Traefik -.->|is this user logged in?| O[oauth2-proxy]
+    O -.-> Dex[Dex login]
+    Traefik -->|/| W[notes-web]
+    Traefik -->|/api| A[notes-api]
+    A --> P[(PostgreSQL)]
+```
+
+| Feature | How it works |
+| --- | --- |
+| Path routing | `/api` goes to `notes-api`, everything else to `notes-web`. A middleware removes `/api` before the request reaches the API. |
+| Login | Before each request, Traefik asks oauth2-proxy whether the user is logged in (forward authentication). Dex is the OpenID Connect provider. |
+| User identity | Traefik passes the verified email to the API in a header and discards any value the browser sends. |
+| Private database | PostgreSQL is on an internal network that only the API can reach. |
+
+The passwords and secrets in `compose.notes.yaml` and `auth/dex.yaml` are public demo values. This setup is only served over HTTP on your own machine, so don't deploy it as it is.
+
+## Combine setups
+
+Add any of the optional files with more `-f` flags. To run everything locally:
+
+```sh
+docker compose -f compose.yaml -f compose.traffic.yaml -f compose.security.yaml -f compose.monitoring.yaml -f compose.notes.yaml up -d --build
+```
+
+Then check every route:
+
+```sh
+tests/smoke-test.sh basic traffic security monitoring notes
+```
+
+GitHub Actions runs the same checks on every push and pull request.
+
 ## Deploy with HTTPS
 
 You need a server with ports 80 and 443 open to the internet, and DNS records for `app-one`, `app-two` and `dashboard` under your domain pointing to it.
@@ -142,17 +199,18 @@ docker compose -f compose.yaml -f compose.security.yaml -f compose.https.yaml up
 ## Project structure
 
 ```
-apps/app-one/          Node.js server, no dependencies
-apps/app-two/          Node.js server, no dependencies
-monitoring/            Prometheus config and Grafana dashboard
-traefik/dynamic/       Traefik config that Docker labels can't express
-compose.yaml           Traefik and both apps over HTTP
-compose.traffic.yaml   Adds replicas, health checks, sticky sessions and a canary
-compose.security.yaml  Adds rate limiting, headers, an allowlist and a socket proxy
-compose.monitoring.yaml  Adds Prometheus and Grafana
-compose.https.yaml     Adds HTTPS, redirects and dashboard login
-.env.example           Settings for the HTTPS setup
-tests/smoke-test.sh    Checks every route of a running setup
+compose.yaml              Traefik and two apps over HTTP
+compose.traffic.yaml      Replicas, health checks, sticky sessions and a canary
+compose.security.yaml     Rate limiting, headers, an allowlist and a socket proxy
+compose.monitoring.yaml   Prometheus and Grafana
+compose.notes.yaml        Notes app with a login, an API and a database
+compose.https.yaml        HTTPS, redirects and dashboard login
+apps/                     Node.js source code for the apps
+auth/                     Dex login config
+monitoring/               Prometheus config and Grafana dashboard
+traefik/dynamic/          Traefik config shared by the setups
+tests/smoke-test.sh       Checks every route of a running setup
+.env.example              Settings for the HTTPS setup
 ```
 
 ## Contributing

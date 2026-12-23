@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; color: #1f2937; }
+    h1 { color: #7c3aed; }
+    form { display: flex; gap: .5rem; }
+    input { flex: 1; padding: .6rem; font: inherit; border: 1px solid #9ca3af; border-radius: .25rem; }
+    button { padding: .6rem 1rem; font: inherit; color: #fff; background: #7c3aed; border: 0; border-radius: .25rem; cursor: pointer; }
+    ul { list-style: none; padding: 0; }
+    li { padding: .6rem 0; border-bottom: 1px solid #e5e7eb; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Notes</h1>
+  <p>Logged in as <strong id="user">...</strong>. <a href="/oauth2/sign_out?rd=%2F">Log out</a></p>
+  <form id="form">
+    <input id="text" aria-label="New note" placeholder="Write a note" maxlength="500" required>
+    <button>Add</button>
+  </form>
+  <p id="message" role="alert"></p>
+  <ul id="notes"></ul>
+  <script>
+    const element = (id) => document.getElementById(id);
+
+    const api = async (options) => {
+      const response = await fetch('/api/notes', options);
+      if (response.status === 401) {
+        location.reload();
+        return new Promise(() => {});
+      }
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+      return body;
+    };
+
+    const load = async () => {
+      const { user, notes } = await api();
+      element('user').textContent = user;
+      element('notes').replaceChildren(...notes.map(({ text }) => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        return item;
+      }));
+    };
+
+    const run = async (action) => {
+      element('message').textContent = '';
+      try {
+        await action();
+      } catch (error) {
+        element('message').textContent = `Something went wrong: ${error.message}`;
+      }
+    };
+
+    element('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      run(async () => {
+        await api({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: element('text').value }),
+        });
+        element('form').reset();
+        await load();
+      });
+    });
+
+    run(load);
+  </script>
+</body>
+</html>

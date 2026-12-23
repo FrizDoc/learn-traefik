@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Basic
+            files: compose.yaml
+            tests: basic
+          - name: Traffic
+            files: compose.yaml:compose.traffic.yaml
+            tests: basic traffic
+          - name: Security
+            files: compose.yaml:compose.security.yaml
+            tests: basic security
+          - name: Monitoring
+            files: compose.yaml:compose.monitoring.yaml
+            tests: basic monitoring
+          - name: Notes
+            files: compose.yaml:compose.notes.yaml
+            tests: basic notes
+          - name: Everything
+            files: compose.yaml:compose.traffic.yaml:compose.security.yaml:compose.monitoring.yaml:compose.notes.yaml
+            tests: basic traffic security monitoring notes
+    env:
+      COMPOSE_FILE: ${{ matrix.files }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build
+      - run: tests/smoke-test.sh ${{ matrix.tests }}
+      - if: failure()
+        run: docker compose logs
+
+  https-config:
+    name: HTTPS config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose --env-file .env.example -f compose.yaml -f compose.security.yaml -f compose.https.yaml config --quiet

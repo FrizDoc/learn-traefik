@@ -1,0 +1,110 @@
+services:
+  notes-web:
+    build: ./apps/notes-web
+    init: true
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.notes-web.rule: Host(`notes.localhost`)
+      traefik.http.routers.notes-web.entrypoints: web
+      traefik.http.routers.notes-web.middlewares: login-page
+      traefik.http.services.notes-web.loadbalancer.server.port: "8083"
+
+  notes-api:
+    build: ./apps/notes-api
+    init: true
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: notes
+      PGDATABASE: notes
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local-demo-password}
+    networks:
+      - proxy
+      - database
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.notes-api.rule: Host(`notes.localhost`) && PathPrefix(`/api/`)
+      traefik.http.routers.notes-api.entrypoints: web
+      traefik.http.routers.notes-api.middlewares: login-check,strip-api
+      traefik.http.middlewares.strip-api.stripprefix.prefixes: /api
+      traefik.http.services.notes-api.loadbalancer.server.port: "8084"
+
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: notes
+      POSTGRES_DB: notes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-password}
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U notes
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - postgres:/var/lib/postgresql
+    networks:
+      - database
+
+  dex:
+    image: dexidp/dex:v2.46.1
+    restart: unless-stopped
+    command: dex serve /etc/dex/dex.yaml
+    volumes:
+      - ./auth/dex.yaml:/etc/dex/dex.yaml:ro
+    networks:
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.dex.rule: Host(`auth.localhost`)
+      traefik.http.routers.dex.entrypoints: web
+      traefik.http.services.dex.loadbalancer.server.port: "5556"
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    environment:
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_TRUSTED_PROXY_IPS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      OAUTH2_PROXY_WHITELIST_DOMAINS: notes.localhost
+      OAUTH2_PROXY_APPROVAL_PROMPT: auto
+      OAUTH2_PROXY_UPSTREAMS: static://202
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      OAUTH2_PROXY_COOKIE_SECURE: "false"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_COOKIE_SECRET:-local-demo-cookie-secret-32bytes}
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_CLIENT_ID: notes
+      OAUTH2_PROXY_CLIENT_SECRET: local-demo-client-secret
+      OAUTH2_PROXY_REDIRECT_URL: http://notes.localhost/oauth2/callback
+      OAUTH2_PROXY_OIDC_ISSUER_URL: http://auth.localhost
+      OAUTH2_PROXY_SKIP_OIDC_DISCOVERY: "true"
+      OAUTH2_PROXY_LOGIN_URL: http://auth.localhost/auth
+      OAUTH2_PROXY_REDEEM_URL: http://dex:5556/token
+      OAUTH2_PROXY_OIDC_JWKS_URL: http://dex:5556/keys
+    networks:
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.login.rule: Host(`notes.localhost`) && PathPrefix(`/oauth2/`)
+      traefik.http.routers.login.entrypoints: web
+      traefik.http.services.login.loadbalancer.server.port: "4180"
+      traefik.http.middlewares.login-page.forwardauth.address: http://oauth2-proxy:4180/
+      traefik.http.middlewares.login-check.forwardauth.address: http://oauth2-proxy:4180/oauth2/auth
+      traefik.http.middlewares.login-check.forwardauth.authresponseheaders: X-Auth-Request-Email
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  postgres:

@@ -112,6 +112,28 @@ test_monitoring() {
     --user "admin:${GRAFANA_PASSWORD:-admin}"
 }
 
+test_notes() {
+  local cookies login_url note
+  cookies=$(mktemp)
+  note="smoke test $(date +%s)"
+  expect_status "Login service responds" 200 auth.localhost/.well-known/openid-configuration
+  expect_status "Notes page requires a login" 302 notes.localhost
+  expect_status "Notes API requires a login" 401 notes.localhost/api/notes
+  expect_status "Notes API ignores a forged user header" 401 notes.localhost/api/notes \
+    --header 'X-Auth-Request-Email: demo@example.com'
+  login_url=$(request notes.localhost --location --cookie "$cookies" --cookie-jar "$cookies" \
+    --output /dev/null --write-out '%{url_effective}')
+  expect_equal "Demo user can log in and returns to the app" http://notes.localhost/ \
+    "$(request "${login_url#http://}" --location --cookie "$cookies" --cookie-jar "$cookies" \
+      --data-urlencode login=demo@example.com --data-urlencode password=password \
+      --output /dev/null --write-out '%{url_effective}')"
+  expect_status "Logged-in user can add a note" 201 notes.localhost/api/notes --cookie "$cookies" \
+    --json "{\"text\":\"$note\"}"
+  expect_equal "Note is saved for the logged-in user" 1 \
+    "$(request notes.localhost/api/notes --cookie "$cookies" | grep -F '"user":"demo@example.com"' | grep -cF "$note")"
+  rm -f "$cookies"
+}
+
 run() {
   if ! declare -F "test_$1" >/dev/null; then
     echo "Unknown setup: $1" >&2
