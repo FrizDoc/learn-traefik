@@ -52,6 +52,11 @@ Once this works, try the optional setups:
 
 This is the full local setup with every optional file enabled. Traefik is the only container with a published port.
 
+![Architecture: a browser connects to Traefik on port 80, which routes requests to the apps, the notes app, Grafana and the login service](docs/architecture.png)
+
+<details>
+<summary>Diagram source</summary>
+
 ```mermaid
 flowchart LR
     Browser([Browser]) -->|"port 80"| Traefik["Traefik<br/>routing, rate limit, headers"]
@@ -85,6 +90,8 @@ flowchart LR
     Traefik -->|"grafana"| Grafana
     Traefik -.->|"finds containers"| SocketProxy
 ```
+
+</details>
 
 Solid lines carry user requests and data. Dotted lines are supporting traffic. Not shown: Prometheus collects metrics from Traefik, and the browser reaches the Dex login page through Traefik.
 
@@ -256,6 +263,7 @@ compose.notes.yaml        Notes app with a login, an API and a database
 compose.https.yaml        HTTPS, redirects and dashboard login
 apps/                     Node.js source code for the apps
 auth/                     Dex login config
+docs/                     Images used in this README
 monitoring/               Prometheus config and Grafana dashboard
 traefik/dynamic/          Traefik config shared by the setups
 tests/smoke-test.sh       Checks every route of a running setup
