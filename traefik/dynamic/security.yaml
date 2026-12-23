@@ -1,0 +1,28 @@
+http:
+  middlewares:
+    secure:
+      chain:
+        middlewares:
+          - rate-limit
+          - security-headers
+
+    rate-limit:
+      rateLimit:
+        average: 50
+        burst: 200
+
+    security-headers:
+      headers:
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: strict-origin-when-cross-origin
+        permissionsPolicy: camera=(), microphone=(), geolocation=()
+        stsSeconds: 31536000
+
+    private-networks:
+      ipAllowList:
+        sourceRange:
+          - 127.0.0.0/8
+          - 10.0.0.0/8
+          - 172.16.0.0/12
+          - 192.168.0.0/16

@@ -1,0 +1,41 @@
+services:
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - socket
+
+  traefik:
+    depends_on:
+      - socket-proxy
+    environment:
+      TRAEFIK_PROVIDERS_DOCKER_ENDPOINT: tcp://socket-proxy:2375
+      TRAEFIK_ENTRYPOINTS_WEB_HTTP_MIDDLEWARES: secure@file
+    volumes:
+      - /dev/null:/var/run/docker.sock:ro
+    networks:
+      - socket
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+  app-one:
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      traefik.http.routers.app-one-health.rule: Host(`app-one.${DOMAIN:-localhost}`) && Path(`/health`)
+      traefik.http.routers.app-one-health.middlewares: private-networks@file
+
+  app-two:
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  socket:
+    internal: true

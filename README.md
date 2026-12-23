@@ -54,7 +54,7 @@ labels:
 | Entrypoint | A port Traefik listens on | `web` (80), `websecure` (443) |
 | Router | Matches a request to a service | One per domain |
 | Service | Where the request is sent | The app's container port |
-| Middleware | Changes a request on the way | Dashboard login (HTTPS setup) |
+| Middleware | Checks or changes a request on the way | Rate limit, headers, logins |
 
 The apps publish no ports of their own. Traefik reaches them over the shared `proxy` network.
 
@@ -75,11 +75,23 @@ docker compose -f compose.yaml -f compose.traffic.yaml up -d --build
 
 To change the canary split, edit the weights in `traefik/dynamic/canary.yaml`. Traefik applies the change without a restart.
 
-Go back to the basic setup with:
+## Security
+
+This optional setup hardens Traefik and the apps:
 
 ```sh
-docker compose up -d --remove-orphans
+docker compose -f compose.yaml -f compose.security.yaml up -d --build
 ```
+
+| Feature | Try it |
+| --- | --- |
+| Rate limiting | Run `seq 600 \| xargs -P 30 -I{} curl -s -o /dev/null -w '%{http_code}\n' http://app-one.localhost \| sort \| uniq -c`. Requests over the limit get `429`. |
+| Security headers | Run `curl -I http://app-one.localhost`. |
+| IP allowlist | http://app-one.localhost/health only answers private networks. Others get `403`. |
+| Socket proxy | Traefik reads container details through a proxy that blocks writes, instead of using the Docker socket directly. |
+| Read-only containers | Traefik and the apps can't write to their own filesystem. |
+
+The limits, headers and IP ranges are in `traefik/dynamic/security.yaml`.
 
 ## Deploy with HTTPS
 
@@ -105,7 +117,11 @@ You need a server with ports 80 and 443 open to the internet, and DNS records fo
 
 HTTP requests are redirected to HTTPS, and the dashboard asks for the login.
 
-Traefik has access to the Docker socket, which effectively gives it control of the host, even when mounted read-only. For production, consider putting a socket proxy in front of it.
+The HTTPS setup always applies the rate limit and security headers. Traefik's access to the Docker socket effectively gives it control of the host, even when mounted read-only, so add `compose.security.yaml` on a real server:
+
+```sh
+docker compose -f compose.yaml -f compose.security.yaml -f compose.https.yaml up -d --build
+```
 
 ## Project structure
 
@@ -115,8 +131,10 @@ apps/app-two/          Node.js server, no dependencies
 traefik/dynamic/       Traefik config that Docker labels can't express
 compose.yaml           Traefik and both apps over HTTP
 compose.traffic.yaml   Adds replicas, health checks, sticky sessions and a canary
+compose.security.yaml  Adds rate limiting, headers, an allowlist and a socket proxy
 compose.https.yaml     Adds HTTPS, redirects and dashboard login
 .env.example           Settings for the HTTPS setup
+tests/smoke-test.sh    Checks every route of a running setup
 ```
 
 ## Contributing

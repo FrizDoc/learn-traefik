@@ -4,14 +4,15 @@ services:
   traefik:
     image: traefik:v3.8.3
     restart: unless-stopped
-    command:
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --providers.docker.network=proxy
-      - --providers.file.directory=/etc/traefik/dynamic
-      - --entrypoints.web.address=:80
-      - --api.dashboard=true
-      - --accesslog=true
+    environment:
+      TRAEFIK_PROVIDERS_DOCKER: "true"
+      TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
+      TRAEFIK_PROVIDERS_DOCKER_NETWORK: proxy
+      TRAEFIK_PROVIDERS_FILE_DIRECTORY: /etc/traefik/dynamic
+      TRAEFIK_ENTRYPOINTS_WEB_ADDRESS: ":80"
+      TRAEFIK_ENTRYPOINTS_WEB_ASDEFAULT: "true"
+      TRAEFIK_API_DASHBOARD: "true"
+      TRAEFIK_ACCESSLOG: "true"
     ports:
       - "127.0.0.1:80:80"
     volumes:
