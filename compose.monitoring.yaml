@@ -1,0 +1,43 @@
+services:
+  traefik:
+    environment:
+      TRAEFIK_ENTRYPOINTS_METRICS_ADDRESS: ":8080"
+      TRAEFIK_METRICS_PROMETHEUS_ENTRYPOINT: metrics
+      TRAEFIK_METRICS_PROMETHEUS_BUCKETS: 0.001,0.0025,0.005,0.01,0.025,0.05,0.1,0.25,0.5,1,2.5,5
+    networks:
+      - monitoring
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/traefik.json
+    volumes:
+      - ./monitoring/grafana:/etc/grafana/provisioning:ro
+      - grafana:/var/lib/grafana
+    networks:
+      - proxy
+      - monitoring
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.grafana.rule: Host(`grafana.localhost`)
+      traefik.http.routers.grafana.entrypoints: web
+      traefik.http.services.grafana.loadbalancer.server.port: "3000"
+
+networks:
+  monitoring:
+
+volumes:
+  prometheus:
+  grafana:

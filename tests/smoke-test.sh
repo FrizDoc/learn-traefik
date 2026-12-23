@@ -95,6 +95,23 @@ test_security() {
   fi
 }
 
+test_monitoring() {
+  local query health=0
+  expect_status "Grafana responds" 200 grafana.localhost/api/health
+  query='grafana.localhost/api/datasources/proxy/uid/prometheus/api/v1/query'
+  for _ in $(seq 30); do
+    if request "$query" --user "admin:${GRAFANA_PASSWORD:-admin}" --get \
+      --data-urlencode 'query=sum(traefik_entrypoint_requests_total{entrypoint="web"}) > 0' | grep -q '"value"'; then
+      health=1
+      break
+    fi
+    sleep 1
+  done
+  expect_equal "Prometheus collects Traefik metrics" 1 "$health"
+  expect_status "Traefik dashboard is provisioned in Grafana" 200 grafana.localhost/api/dashboards/uid/traefik \
+    --user "admin:${GRAFANA_PASSWORD:-admin}"
+}
+
 run() {
   if ! declare -F "test_$1" >/dev/null; then
     echo "Unknown setup: $1" >&2

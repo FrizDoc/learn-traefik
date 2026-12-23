@@ -93,6 +93,22 @@ docker compose -f compose.yaml -f compose.security.yaml up -d --build
 
 The limits, headers and IP ranges are in `traefik/dynamic/security.yaml`.
 
+## Monitoring
+
+This optional setup records Traefik's metrics in Prometheus and shows them in Grafana:
+
+```sh
+docker compose -f compose.yaml -f compose.traffic.yaml -f compose.monitoring.yaml up -d --build
+```
+
+Open http://grafana.localhost and log in as `admin` with the password `admin`. The home page shows requests, errors, response times and the canary split. Send some traffic to fill the charts:
+
+```sh
+for i in $(seq 200); do curl -s -o /dev/null http://canary.localhost; sleep 0.2; done
+```
+
+Grafana is only served over HTTP on your own machine. Set `GRAFANA_PASSWORD` in `.env` before the first start to choose another password.
+
 ## Deploy with HTTPS
 
 You need a server with ports 80 and 443 open to the internet, and DNS records for `app-one`, `app-two` and `dashboard` under your domain pointing to it.
@@ -128,10 +144,12 @@ docker compose -f compose.yaml -f compose.security.yaml -f compose.https.yaml up
 ```
 apps/app-one/          Node.js server, no dependencies
 apps/app-two/          Node.js server, no dependencies
+monitoring/            Prometheus config and Grafana dashboard
 traefik/dynamic/       Traefik config that Docker labels can't express
 compose.yaml           Traefik and both apps over HTTP
 compose.traffic.yaml   Adds replicas, health checks, sticky sessions and a canary
 compose.security.yaml  Adds rate limiting, headers, an allowlist and a socket proxy
+compose.monitoring.yaml  Adds Prometheus and Grafana
 compose.https.yaml     Adds HTTPS, redirects and dashboard login
 .env.example           Settings for the HTTPS setup
 tests/smoke-test.sh    Checks every route of a running setup
