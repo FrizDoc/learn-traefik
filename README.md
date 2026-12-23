@@ -48,6 +48,55 @@ Once this works, try the optional setups:
 | [Login, API and database](#login-api-and-database) | Path routing, forward authentication, private networks |
 | [HTTPS](#deploy-with-https) | Let's Encrypt certificates on a public server |
 
+## Architecture
+
+This is the full local setup with every optional file enabled. Traefik is the only container with a published port.
+
+```mermaid
+flowchart LR
+    Browser([Browser]) -->|"port 80"| Traefik["Traefik<br/>routing, rate limit, headers"]
+
+    subgraph traffic["Traffic management"]
+        AppOne["app-one v1<br/>3 copies"]
+        AppOneV2["app-one v2<br/>canary"]
+        AppTwo["app-two<br/>2 copies, sticky sessions"]
+    end
+
+    subgraph notes["Notes app"]
+        NotesWeb["notes-web"]
+        NotesApi["notes-api"] --> Postgres[("PostgreSQL")]
+        OAuth["oauth2-proxy"] -.-> Dex["Dex login"]
+    end
+
+    subgraph monitoring["Monitoring"]
+        Grafana["Grafana"] --> Prometheus[("Prometheus")]
+    end
+
+    subgraph security["Security"]
+        SocketProxy["socket-proxy"] -.-> Docker[["Docker socket"]]
+    end
+
+    Traefik -->|"app-one, 90% of canary"| AppOne
+    Traefik -->|"10% of canary"| AppOneV2
+    Traefik -->|"app-two"| AppTwo
+    Traefik -->|"notes"| NotesWeb
+    Traefik -->|"notes/api"| NotesApi
+    Traefik -.->|"login check"| OAuth
+    Traefik -->|"grafana"| Grafana
+    Traefik -.->|"finds containers"| SocketProxy
+```
+
+Solid lines carry user requests and data. Dotted lines are supporting traffic. Not shown: Prometheus collects metrics from Traefik, and the browser reaches the Dex login page through Traefik.
+
+The containers are split across four Docker networks, so each one only reaches what it needs:
+
+| Network | Who is on it |
+| --- | --- |
+| `proxy` | Traefik, both apps, the notes web and API, oauth2-proxy, Dex, Grafana |
+| `monitoring` | Traefik, Prometheus, Grafana |
+| `socket` (internal) | Traefik, socket-proxy |
+| `database` (internal) | notes-api, PostgreSQL |
+
 ## How it works
 
 Traefik watches Docker and builds its routes from container labels:
@@ -134,10 +183,10 @@ Open http://notes.localhost and log in as `demo@example.com` with the password `
 ```mermaid
 flowchart LR
     Browser --> Traefik
-    Traefik -.->|is this user logged in?| O[oauth2-proxy]
+    Traefik -.->|"is this user logged in?"| O[oauth2-proxy]
     O -.-> Dex[Dex login]
-    Traefik -->|/| W[notes-web]
-    Traefik -->|/api| A[notes-api]
+    Traefik -->|"/"| W[notes-web]
+    Traefik -->|"/api"| A[notes-api]
     A --> P[(PostgreSQL)]
 ```
 
