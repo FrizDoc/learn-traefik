@@ -1,0 +1,37 @@
+services:
+  traefik:
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=proxy
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .env}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --api.dashboard=true
+      - --accesslog=true
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - letsencrypt:/letsencrypt
+    labels:
+      traefik.http.routers.dashboard.rule: Host(`dashboard.${DOMAIN:?Set DOMAIN in .env}`)
+      traefik.http.routers.dashboard.entrypoints: websecure
+      traefik.http.routers.dashboard.middlewares: dashboard-auth
+      traefik.http.middlewares.dashboard-auth.basicauth.users: ${DASHBOARD_AUTH:?Set DASHBOARD_AUTH in .env}
+
+  app-one:
+    labels:
+      traefik.http.routers.app-one.entrypoints: websecure
+
+  app-two:
+    labels:
+      traefik.http.routers.app-two.entrypoints: websecure
+
+volumes:
+  letsencrypt:
