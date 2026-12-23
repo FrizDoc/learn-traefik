@@ -19,9 +19,6 @@ jobs:
           - name: Basic
             files: compose.yaml
             tests: basic
-          - name: Traffic
-            files: compose.yaml:compose.traffic.yaml
-            tests: basic traffic
           - name: Security
             files: compose.yaml:compose.security.yaml
             tests: basic security
@@ -32,8 +29,8 @@ jobs:
             files: compose.yaml:compose.notes.yaml
             tests: basic notes
           - name: Everything
-            files: compose.yaml:compose.traffic.yaml:compose.security.yaml:compose.monitoring.yaml:compose.notes.yaml
-            tests: basic traffic security monitoring notes
+            files: compose.yaml:compose.security.yaml:compose.monitoring.yaml:compose.notes.yaml
+            tests: basic security monitoring notes
     env:
       COMPOSE_FILE: ${{ matrix.files }}
     steps:

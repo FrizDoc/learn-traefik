@@ -23,19 +23,6 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  app-one:
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    labels:
-      traefik.http.routers.app-one-health.rule: Host(`app-one.${DOMAIN:-localhost}`) && Path(`/health`)
-      traefik.http.routers.app-one-health.middlewares: private-networks@file
-
-  app-two:
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-
 networks:
   socket:
     internal: true

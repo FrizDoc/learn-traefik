@@ -21,13 +21,5 @@ services:
       traefik.http.routers.dashboard.middlewares: dashboard-auth
       traefik.http.middlewares.dashboard-auth.basicauth.users: ${DASHBOARD_AUTH:?Set DASHBOARD_AUTH in .env}
 
-  app-one:
-    labels:
-      traefik.http.routers.app-one.entrypoints: websecure
-
-  app-two:
-    labels:
-      traefik.http.routers.app-two.entrypoints: websecure
-
 volumes:
   letsencrypt:

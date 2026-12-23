@@ -26,30 +26,6 @@ services:
       traefik.http.routers.dashboard.entrypoints: web
       traefik.http.routers.dashboard.service: api@internal
 
-  app-one:
-    build: ./apps/app-one
-    init: true
-    restart: unless-stopped
-    networks:
-      - proxy
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.app-one.rule: Host(`app-one.${DOMAIN:-localhost}`)
-      traefik.http.routers.app-one.entrypoints: web
-      traefik.http.services.app-one.loadbalancer.server.port: "8081"
-
-  app-two:
-    build: ./apps/app-two
-    init: true
-    restart: unless-stopped
-    networks:
-      - proxy
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.app-two.rule: Host(`app-two.${DOMAIN:-localhost}`)
-      traefik.http.routers.app-two.entrypoints: web
-      traefik.http.services.app-two.loadbalancer.server.port: "8082"
-
 networks:
   proxy:
     name: proxy

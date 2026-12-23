@@ -44,50 +44,17 @@ expect_equal() {
   fi
 }
 
-field() {
-  sed -nE "s|.*<th>$1</th><td>([^<]*)</td>.*|\1|p"
-}
-
-count_values() {
-  local url=$1 name=$2 requests=$3
-  shift 3
-  for _ in $(seq "$requests"); do
-    request "$url" "$@" | field "$name"
-  done | sort -u | wc -l
-}
-
 test_basic() {
-  expect_status "App One responds" 200 app-one.localhost
-  expect_status "App Two responds" 200 app-two.localhost
   expect_status "Dashboard responds" 200 dashboard.localhost/dashboard/
   expect_status "Unknown host is rejected" 404 unknown.localhost
 }
 
-test_traffic() {
-  local cookies v2
-  expect_status "Canary responds" 200 canary.localhost
-  sleep 6
-  expect_equal "App One uses 3 copies" 3 "$(count_values app-one.localhost Container 12)"
-  expect_equal "App Two uses 2 copies without a cookie" 2 "$(count_values app-two.localhost Container 12)"
-  cookies=$(mktemp)
-  request app-two.localhost --cookie-jar "$cookies" --output /dev/null
-  expect_equal "Sticky cookie keeps one copy" 1 "$(count_values app-two.localhost Container 12 --cookie "$cookies")"
-  rm -f "$cookies"
-  v2=$(for _ in $(seq 50); do request canary.localhost | field Version; done | grep -c v2 || true)
-  if ((v2 >= 3 && v2 <= 7)); then
-    pass "Canary sends about 10% to v2 ($v2 of 50)"
-  else
-    fail "Canary sends about 10% to v2 ($v2 of 50)"
-  fi
-}
-
 test_security() {
   local limited
-  expect_status "Health endpoint allows private networks" 200 app-one.localhost/health
   expect_equal "Security headers are set" 3 \
-    "$(request app-one.localhost --head | grep -ciE '^(x-content-type-options|x-frame-options|referrer-policy):')"
+    "$(request dashboard.localhost/dashboard/ --head | grep -ciE '^(x-content-type-options|x-frame-options|referrer-policy):')"
   limited=$(seq 600 | xargs -P 30 -I{} curl --silent --max-time 10 --resolve '*:80:127.0.0.1' \
-    --output /dev/null --write-out '%{http_code}\n' http://app-two.localhost | grep -c 429 || true)
+    --output /dev/null --write-out '%{http_code}\n' http://dashboard.localhost/dashboard/ | grep -c 429 || true)
   if ((limited > 0)); then
     pass "Rate limit rejects a burst ($limited of 600)"
   else
@@ -117,6 +84,7 @@ test_notes() {
   cookies=$(mktemp)
   note="smoke test $(date +%s)"
   expect_status "Login service responds" 200 auth.localhost/.well-known/openid-configuration
+  expect_status "Health endpoint allows private networks" 200 notes.localhost/api/health
   expect_status "Notes page requires a login" 302 notes.localhost
   expect_status "Notes API requires a login" 401 notes.localhost/api/notes
   expect_status "Notes API ignores a forged user header" 401 notes.localhost/api/notes \
