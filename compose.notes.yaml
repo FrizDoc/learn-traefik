@@ -33,6 +33,7 @@ services:
       traefik.http.routers.notes-api.entrypoints: web
       traefik.http.routers.notes-api.middlewares: login-check,strip-api
       traefik.http.routers.notes-api-health.rule: Host(`notes.localhost`) && Path(`/api/health`)
+      traefik.http.routers.notes-api-health.priority: "100"
       traefik.http.routers.notes-api-health.entrypoints: web
       traefik.http.routers.notes-api-health.middlewares: private-networks@file,strip-api
       traefik.http.middlewares.strip-api.stripprefix.prefixes: /api
